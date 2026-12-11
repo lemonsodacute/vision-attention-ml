@@ -174,7 +174,7 @@ def _evaluate_split(
     device: torch.device,
     class_names: list[str],
 ) -> dict[str, Any]:
-    """Run inference on one DataLoader split and compute metrics, confusion matrices, and 1280-D embeddings."""
+    """Run inference on one DataLoader split and compute metrics, confusion matrices, and pooled embeddings."""
     all_logits: list[np.ndarray] = []
     all_embeddings: list[np.ndarray] = []
     all_labels: list[np.ndarray] = []
