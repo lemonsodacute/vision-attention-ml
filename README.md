@@ -1,5 +1,15 @@
 # CA-MS-MobileNetV2: Coordinate-Attentive Multi-Scale Steel Micro-Defect Classification
 
+## MobileViT-S extension for the shared benchmark
+
+This fork's `mobilevit-s` branch adds MobileViT-S trained from scratch on the same six-class, 224 × 224 `fusion_3ch` benchmark. It includes verified data preparation, a dedicated Colab notebook, resumable epoch checkpoints, and evaluation with the existing metrics.
+
+[**Train MobileViT-S in Colab**](https://colab.research.google.com/github/lemonsodacute/vision-attention-ml/blob/mobilevit-s/notebooks/03_Train_MobileViT_S.ipynb) · [**Hướng dẫn tiếng Việt: fork và train**](docs/MOBILEVIT_S_COLAB.md)
+
+Use `notebooks/03_Train_MobileViT_S.ipynb` for this extension. The original standalone notebooks below retain their original MobileNet model definitions. The guide explains the dataset naming, resume workflow, and learning-rate scheduler correction relevant to comparisons with older results.
+
+---
+
 [![CI](https://github.com/codebypython/vision-attention-ml/actions/workflows/ci.yml/badge.svg)](https://github.com/codebypython/vision-attention-ml/actions/workflows/ci.yml)
 [![Open Demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/codebypython/vision-attention-ml/blob/main/notebooks/02_Demo_Upload_Inspect.ipynb)
 [![Open Train in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/codebypython/vision-attention-ml/blob/main/notebooks/01_Train_Pipeline.ipynb)

@@ -1,0 +1,30 @@
+# Same six-class, 224px, fusion_3ch benchmark as Kien's original models.
+# MobileViT-S is initialized from scratch for this comparison.
+image_size: 224
+num_classes: 6
+pretrained: false
+epochs: 80
+batch_size: 32
+optimizer: AdamW
+learning_rate: 0.001
+weight_decay: 0.0005
+scheduler: CosineAnnealingLR
+warmup_epochs: 5
+eta_min: 0.00001
+loss: CrossEntropyLoss
+label_smoothing: 0.05
+early_stopping_patience: 0
+grad_clip_norm: 2.0
+seeds: [42]
+input_mode: fusion_3ch
+manifest_dir: data/processed/manifests
+num_workers: 0
+use_enriched_train: true
+use_offline_aug: true
+width_mult: 1.0
+dropout: 0.2
+ca_stages: []
+use_multiscale: false
+use_ca: false
+checkpoint_every_epoch: true
+verbose: true

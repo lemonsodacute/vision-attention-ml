@@ -1,4 +1,4 @@
-"""Unified model factory for MobileNetV2, CBAM-MobileNetV2, and CA-MS-MobileNetV2."""
+"""Unified model factory for the MobileNetV2 variants and MobileViT-S."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import torch.nn as nn
 from src.models.ca_ms_mobilenet_v2 import CAMSMobileNetV2
 
 
-SUPPORTED_MODELS = ("mobilenetv2", "cbam_mobilenetv2", "ca_ms_mobilenetv2")
+SUPPORTED_MODELS = ("mobilenetv2", "cbam_mobilenetv2", "ca_ms_mobilenetv2", "mobilevit_s")
 
 
 def build_model(
@@ -19,13 +19,23 @@ def build_model(
     use_multiscale: bool = True,
     use_ca: bool = True,
 ) -> nn.Module:
-    """Instantiate one of the 3 benchmark architectures with train-from-scratch initialization."""
+    """Instantiate a benchmark architecture with train-from-scratch initialization."""
     if not isinstance(model_name, str) or not model_name.strip():
         raise ValueError(
             f"Unknown model_name {model_name!r}. Supported models: {SUPPORTED_MODELS}."
         )
 
     key = model_name.strip().lower()
+    if key == "mobilevit_s":
+        from src.models.mobilevit_s import MobileViTS
+
+        # CA and multiscale options apply only to the CA-MS-MobileNetV2 branch.
+        return MobileViTS(
+            num_classes=num_classes,
+            width_mult=width_mult,
+            dropout=dropout,
+        )
+
     if key == "mobilenetv2":
         from src.models.mobilenet_v2_base import MobileNetV2Base
 
