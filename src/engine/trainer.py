@@ -113,10 +113,10 @@ def _train_one_epoch(
         if grad_clip_norm > 0:
             scaler.unscale_(optimizer)
             torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip_norm)
-        step_before = int(getattr(optimizer, "_step_count", 0))
+        scale_before = scaler.get_scale()
         scaler.step(optimizer)
         scaler.update()
-        if int(getattr(optimizer, "_step_count", 0)) > step_before:
+        if scaler.get_scale() >= scale_before:
             stepped_in_epoch = True
 
         batch_size = images.size(0)
@@ -284,6 +284,12 @@ def run_experiment(
         history["val_acc"].append(float(val_acc))
         history["val_f1"].append(float(val_f1))
         history["lrs"].append(current_lr)
+        print(
+            f"{model_name} seed={seed} epoch={epoch}/{epochs} "
+            f"train_loss={train_loss:.4f} val_loss={val_loss:.4f} "
+            f"val_acc={val_acc:.4f} val_f1={val_f1:.4f} lr={current_lr:.6g}",
+            flush=True,
+        )
 
         # Break Macro-F1 ties (< 1e-5) using lower validation loss for better calibration.
         improved = (val_f1 > best_val_f1 + 1e-5) or (

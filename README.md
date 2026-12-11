@@ -10,6 +10,38 @@
 
 Lightweight convolutional architecture and leakage-free multi-source benchmark for hot-rolled steel surface micro-defect classification under conveyor motion blur and specular glare.
 
+## MobileViT-S training
+
+The MobileViT-S experiment uses `timm` with random initialization, six output classes,
+224 × 224 `fusion_3ch` inputs, and the upstream locked multi-source split. The default
+run uses 80 epochs, seed 42, AdamW, warmup and cosine decay. Batch size is 16 for a
+6 GB GPU. Set `seeds: [42, 123, 2026]` in `configs/mobilevit_s.yaml` for three runs.
+The ROI release contains 1,800 NEU images, 700 Severstal ROIs and 350 X-SDD images.
+The class correspondence follows the upstream project's enrichment protocol.
+
+Run these commands from the repository root in PowerShell with Python 3.12.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu124
+.\.venv\Scripts\python.exe -m pip install -r requirements-mobilevit.txt
+.\.venv\Scripts\python.exe scripts/prepare_mobilevit_data.py
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_mobilevit.py -v
+.\.venv\Scripts\python.exe -u scripts/run_mobilevit.py
+```
+
+Data preparation downloads the upstream ROI release, recreates the training-only
+augmentations and stress images, and verifies the locked CSV hashes and split
+disjointness. To acquire the original Hugging Face sources again, use
+`python -m src.datasets.roi_extractor --build --verify`.
+
+Training writes the best validation Macro-F1 checkpoint, history and evaluation JSON
+under `checkpoints/mobilevit_s/`. Evaluation covers validation, clean NEU, enriched,
+blur and glare splits. Re-evaluate a saved model with
+`python scripts/run_mobilevit.py --evaluate-only checkpoints/mobilevit_s/mobilevit_s_seed42_best.pth`.
+The standalone notebooks linked below contain their own architecture definitions.
+Use `scripts/run_mobilevit.py` for the MobileViT-S experiment.
+
 - **IEEE Manuscript:** [`reports/IEEE_Paper_CA_MS_MobileNetV2.pdf`](reports/IEEE_Paper_CA_MS_MobileNetV2.pdf) ([Markdown source](reports/IEEE_Paper_CA_MS_MobileNetV2.md))
 - **Interactive Publication Viewer:** [`reports/ieee_viewer/index.html`](reports/ieee_viewer/index.html)
 - **Full Technical Report (Vietnamese, 6 Chapters):** [`reports/Bao_Cao_Do_An.pdf`](reports/Bao_Cao_Do_An.pdf)
