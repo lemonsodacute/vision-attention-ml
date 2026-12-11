@@ -5,16 +5,38 @@ import unittest
 from pathlib import Path
 
 import torch
+import cv2
+import numpy as np
+import pandas as pd
 from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
 from src.engine.trainer import _train_one_epoch
+from src.datasets.steel_dataset import build_dataloaders
 from src.evaluation.gradcam import GradCAM
 from src.evaluation.metrics import load_model_from_checkpoint
 from src.models.factory import build_model
 
 
 class MobileViTTests(unittest.TestCase):
+    def test_on_demand_images_match_cached_inputs_and_normalization(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            image = np.arange(224 * 224, dtype=np.uint8).reshape(224, 224)
+            image_path = root / "image.png"
+            self.assertTrue(cv2.imwrite(str(image_path), image))
+            frame = pd.DataFrame({"filepath": [str(image_path)] * 2, "label": [0, 0]})
+            frame.to_csv(root / "train_aug.csv", index=False)
+            frame.to_csv(root / "val.csv", index=False)
+            cached, cached_stats = build_dataloaders(str(root), cache_in_ram=True)
+            streamed, streamed_stats = build_dataloaders(str(root), cache_in_ram=False)
+            self.assertEqual(cached_stats, streamed_stats)
+            for name in ("train", "val"):
+                self.assertIsNone(streamed[name].dataset.cached_images)
+                torch.testing.assert_close(
+                    cached[name].dataset[0][0], streamed[name].dataset[0][0]
+                )
+
     def test_forward_features_and_checkpoint_roundtrip(self):
         torch.set_num_threads(2)
         model = build_model("mobilevit_s", num_classes=6).eval()

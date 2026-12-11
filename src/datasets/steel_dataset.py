@@ -358,6 +358,7 @@ def build_dataloaders(
     use_offline_aug: bool = True,
     seed: int = 42,
     norm_stats: dict | None = None,
+    cache_in_ram: bool = True,
 ) -> tuple[dict[str, DataLoader], dict[str, list[float]]]:
     """Build split DataLoaders and Train-only normalization statistics from manifest CSVs."""
     if input_mode not in VALID_INPUT_MODES:
@@ -381,12 +382,12 @@ def build_dataloaders(
         train_ds = SteelDefectDataset(
             train_csv_path,
             input_mode=input_mode,
-            cache_in_ram=True,
+            cache_in_ram=cache_in_ram,
         )
         resolved_stats = compute_channel_stats(
-            train_ds.cached_images,
+            train_ds.cached_images if cache_in_ram else train_ds.filepaths,
             input_mode=input_mode,
-            already_transformed=True,
+            already_transformed=cache_in_ram,
         )
         train_ds.set_norm_stats(resolved_stats["mean"], resolved_stats["std"])
         # Drop trailing size-1 batch only when dataset exceeds batch_size to keep BatchNorm stable.
@@ -407,7 +408,7 @@ def build_dataloaders(
                 input_mode=input_mode,
                 norm_mean=resolved_stats["mean"],
                 norm_std=resolved_stats["std"],
-                cache_in_ram=True,
+                cache_in_ram=cache_in_ram,
             )
             drop_last = len(train_ds) > batch_size and (len(train_ds) % batch_size == 1)
             loaders["train"] = _make_dataloader(
@@ -428,7 +429,7 @@ def build_dataloaders(
             input_mode=input_mode,
             norm_mean=resolved_stats["mean"],
             norm_std=resolved_stats["std"],
-            cache_in_ram=True,
+            cache_in_ram=cache_in_ram,
         )
         loaders[split_key] = _make_dataloader(
             split_ds,

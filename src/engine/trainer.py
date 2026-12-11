@@ -207,6 +207,7 @@ def run_experiment(
         use_enriched_train=use_enriched_train,
         use_offline_aug=use_offline_aug,
         seed=int(seed),
+        cache_in_ram=bool(config.get("cache_in_ram", True)),
     )
     if "train" not in loaders or len(loaders["train"]) == 0:
         raise ValueError("Training DataLoader 'train' is missing or empty.")

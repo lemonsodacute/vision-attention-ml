@@ -15,7 +15,8 @@ Lightweight convolutional architecture and leakage-free multi-source benchmark f
 The MobileViT-S experiment uses `timm` with random initialization, six output classes,
 224 × 224 `fusion_3ch` inputs, and the upstream locked multi-source split. The default
 run uses 80 epochs, seed 42, AdamW, warmup and cosine decay. Batch size is 16 for a
-6 GB GPU. Set `seeds: [42, 123, 2026]` in `configs/mobilevit_s.yaml` for three runs.
+6 GB GPU. Images are loaded on demand with `cache_in_ram: false` to limit host memory.
+Set `seeds: [42, 123, 2026]` in `configs/mobilevit_s.yaml` for three runs.
 The ROI release contains 1,800 NEU images, 700 Severstal ROIs and 350 X-SDD images.
 The class correspondence follows the upstream project's enrichment protocol.
 

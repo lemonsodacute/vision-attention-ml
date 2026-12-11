@@ -49,6 +49,7 @@ def main() -> None:
             use_enriched_train=bool(config["use_enriched_train"]),
             use_offline_aug=bool(config["use_offline_aug"]),
             norm_stats={"mean": metadata["norm_mean"], "std": metadata["norm_std"]},
+            cache_in_ram=bool(config.get("cache_in_ram", True)),
         )
         evaluation = evaluate_checkpoint(str(checkpoint), loaders)
         # The existing evaluator also returns arrays for plots and embeddings.
