@@ -5,7 +5,7 @@ import random
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 import torch
@@ -112,6 +112,25 @@ class RecoveryTests(unittest.TestCase):
         save_torch(folder / "last.pth", state["best_checkpoint"])
         with self.assertRaisesRegex(ValueError, "best.pth"):
             self.train(folder, resume=True)
+
+    def test_resume_reuses_saved_normalization_for_colab_roundoff_only(self):
+        folder = self.root / "norm"
+        original = self.train(folder, stop_after_epoch=1)["norm_stats"]
+        loaders, stats = toy_loaders(seed=42)
+        loaders["train"].dataset.set_norm_stats = Mock()
+        stats["mean"][2] += 1.07e-10
+        stats["std"][2] += 7.72e-10
+        with patch.object(trainer, "build_dataloaders", return_value=(loaders, stats)):
+            result = self.train(folder, resume=True, stop_after_epoch=2)
+            self.assertEqual(result["norm_stats"], original)
+            self.assertEqual(load_last(folder, self.cfg)["metadata"]["norm_std"], original["std"])
+            # These toy train and validation loaders share a single dataset.
+            self.assertEqual(loaders["train"].dataset.set_norm_stats.call_count, 2)
+            loaders["val"].dataset.set_norm_stats.assert_called_with(original["mean"], original["std"])
+            stats["std"][2] += 1e-5
+            with self.assertRaisesRegex(ValueError, "Train normalization changed"):
+                self.train(folder, resume=True)
+            self.assertEqual(load_last(folder, self.cfg)["epoch"], 2)
 
     def test_failed_temporary_save_keeps_previous_file(self):
         target = self.root / "last.pth"

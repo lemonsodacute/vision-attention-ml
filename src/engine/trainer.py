@@ -236,6 +236,21 @@ def run_experiment(
     if "val" not in loaders or len(loaders["val"]) == 0:
         raise ValueError("Validation DataLoader 'val' is missing or empty.")
 
+    if state is not None:
+        # Colab can vary the Sobel channel's statistics by ~1e-9 between passes.
+        # Still verify the recomputed train statistics, then reuse the original
+        # values for every split and all later checkpoints, without accumulating drift.
+        saved_stats = {key: state["metadata"]["norm_" + key] for key in ("mean", "std")}
+        for key, values in saved_stats.items():
+            if len(values) != 3 or not np.allclose(
+                values, norm_stats[key], rtol=0, atol=np.finfo(np.float32).eps
+            ):
+                raise ValueError(f"Train normalization changed beyond float32 tolerance: {key}")
+        if saved_stats != norm_stats:
+            for loader in loaders.values():
+                loader.dataset.set_norm_stats(saved_stats["mean"], saved_stats["std"])
+            norm_stats = saved_stats
+
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     cuda_avail = device.type == "cuda"
 
