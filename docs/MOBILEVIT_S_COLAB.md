@@ -1,11 +1,11 @@
 # MobileViT-S trên Google Colab
 
-[Mở notebook](https://colab.research.google.com/github/lemonsodacute/vision-attention-ml/blob/codex/mobilevit-s-colab/notebooks/03_Train_MobileViT_S.ipynb) · [Xem code train cố định](https://github.com/lemonsodacute/vision-attention-ml/tree/ad4668bf3773c2434df20edb64bfd0d95277a1ac)
+[Mở notebook](https://colab.research.google.com/github/lemonsodacute/vision-attention-ml/blob/codex/mobilevit-s-colab/notebooks/03_Train_MobileViT_S.ipynb) · [Xem code train cố định](https://github.com/lemonsodacute/vision-attention-ml/tree/affba9708b71186189ecb68cd4c676d14f3a2d12)
 
 ## Bắt đầu
 
 1. Đăng nhập Colab. Chọn **Runtime → Change runtime type → GPU → Save**. Chạy bước 1 để kiểm tra CUDA và nhân ma trận.
-2. Chạy bước 2–3. Notebook tải commit `ad4668b` từ fork, giữ cặp PyTorch và torchvision có sẵn, cài timm 1.0.32 như lần Windows. Dùng Python ≥ 3.11 và PyTorch ≥ 2.6.
+2. Chạy bước 2–3. Notebook tải commit `affba97` từ fork, giữ cặp PyTorch và torchvision có sẵn, cài timm 1.0.32 như lần Windows. Dùng Python ≥ 3.11 và PyTorch ≥ 2.6.
 3. Chạy bước 4, kết nối Drive, giữ `RUN_NAME = "full_80_seed42_v1"`. Chỉ mở một phiên ghi vào thư mục đó.
 4. Chạy bước 5–6 để tải [ROI v1.0.0 của Kiên](https://github.com/codebypython/vision-attention-ml/releases/tag/v1.0.0) xuống ổ tạm và kiểm tra. Nếu không tải được, chép ZIP gốc `roi224-v1.0.0.zip` vào `MyDrive/HMUD/mobilevit_s/` rồi chạy lại. Khi sai hash, kiểm tra đúng bản ZIP và checkout. Tránh chạy `--build` vì lệnh đó dựng lại dữ liệu gốc.
 5. Chạy bước 7 trên ảnh thật. Script chạy hai epoch ngắn, mỗi epoch hai batch train và hai batch validation. Nó lưu sau epoch 1 và nạp lại trước epoch 2. Chờ **PASS**. Không so sánh các điểm số thử với kết quả chính.
@@ -19,6 +19,8 @@ Chạy lại 1–6 trên GPU, kết nối đúng Drive, giữ nguyên `RUN_NAME`
 Mỗi lần ghi dùng tệp tạm cùng thư mục, flush, fsync và thay thế. `last.pth` được ghi trước, có cả model tốt nhất. Khi resume, trainer khôi phục các tệp phụ từ đó nếu lần xuất trước bị ngắt. Hãy kiểm tra Drive đã đồng bộ trước khi xóa runtime. Không phiên bản phần mềm nào có thể bảo đảm đồng bộ khi dịch vụ Drive ngắt giữa lần ghi.
 
 Nếu cấu hình khác, xem các cặp giá trị đã lưu và hiện tại trong lỗi. Kiểm tra commit, phiên bản torch, timm, OpenCV, manifest và kiểu lượt chạy. Khi thay GPU, kết quả số có thể khác. Trainer kiểm tra tính tương thích của trạng thái CUDA, scaler và chuẩn hóa trước khi tiếp tục. Không sửa metadata hoặc dùng checkpoint thử để vượt kiểm tra.
+
+Trên Colab, kênh Sobel có thể làm mean và std lệch cỡ 10⁻⁹ khi tính lại. Trainer kiểm tra với sai số tuyệt đối tối đa bằng epsilon float32 (khoảng 1,19 × 10⁻⁷) rồi dùng đúng mean và std đã lưu cho mọi tập. Sai khác lớn hơn sẽ dừng resume.
 
 ## Điều kiện so sánh
 
