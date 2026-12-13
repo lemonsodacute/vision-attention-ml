@@ -1,6 +1,7 @@
 # Same data processing and training recipe as configs/default.yaml.
 image_size: 224
 num_classes: 6
+pretrained: false
 epochs: 80
 batch_size: 16
 learning_rate: 0.001

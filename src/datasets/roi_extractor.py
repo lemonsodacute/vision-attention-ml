@@ -19,7 +19,6 @@ from typing import Any
 import cv2
 import numpy as np
 import pandas as pd
-from datasets import load_dataset
 from huggingface_hub import hf_hub_download
 from sklearn.model_selection import train_test_split
 
@@ -191,6 +190,9 @@ def _resolve_neu_label_mapping(ds_neu: Any) -> dict[int, str]:
 
 def _extract_neu_det(project_root: Path, max_per_class: int = 300) -> list[dict[str, Any]]:
     """Download newguyme/neu_cls, resize 200x200 -> 224x224, and save 300/class PNGs."""
+    # The released ROI archive and verification do not require datasets or PyArrow.
+    from datasets import load_dataset
+
     ds_neu = load_dataset(NEU_HF_REPO)
     label_map = _resolve_neu_label_mapping(ds_neu)
 

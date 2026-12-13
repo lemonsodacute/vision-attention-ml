@@ -1,0 +1,12 @@
+# Keep Colab's CUDA torch/torchvision pair and working cv2 installation.
+# The notebook constrains both torch packages and checks imports in a new process.
+timm==1.0.32
+thop==0.1.1.post2209072238
+numpy>=1.26,<3
+pandas>=2.1,<4
+scikit-learn>=1.4,<2
+PyYAML>=6,<7
+matplotlib>=3.8,<4
+seaborn>=0.13,<0.14
+Pillow>=10,<14
+huggingface_hub>=0.26,<3
