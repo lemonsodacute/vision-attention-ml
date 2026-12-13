@@ -12,6 +12,16 @@ Lightweight convolutional architecture and leakage-free multi-source benchmark f
 
 ## MobileViT-S training
 
+[Open MobileViT-S in Colab](https://colab.research.google.com/github/lemonsodacute/vision-attention-ml/blob/codex/mobilevit-s-colab/notebooks/03_Train_MobileViT_S.ipynb)
+· [Hướng dẫn chạy, resume và đối chiếu cấu hình](docs/MOBILEVIT_S_COLAB.md)
+
+The Colab notebook pins the training code, keeps the runtime's CUDA stack and
+saves epoch checkpoints in Google Drive. Run steps 1–7 for a smoke test, then
+select `start` in step 8 for a fresh 80-epoch run or `resume` for a saved run.
+Step 9 evaluates the validation winner after the full run.
+
+### Local training
+
 The MobileViT-S experiment uses `timm` with random initialization, six output classes,
 224 × 224 `fusion_3ch` inputs, and the upstream locked multi-source split. The default
 run uses 80 epochs, seed 42, AdamW, warmup and cosine decay. Batch size is 16 for a
@@ -41,7 +51,7 @@ under `checkpoints/mobilevit_s/`. Evaluation covers validation, clean NEU, enric
 blur and glare splits. Re-evaluate a saved model with
 `python scripts/run_mobilevit.py --evaluate-only checkpoints/mobilevit_s/mobilevit_s_seed42_best.pth`.
 The standalone notebooks linked below contain their own architecture definitions.
-Use `scripts/run_mobilevit.py` for the MobileViT-S experiment.
+Use `scripts/run_mobilevit.py` for local runs and the dedicated MobileViT-S notebook for Colab.
 
 - **IEEE Manuscript:** [`reports/IEEE_Paper_CA_MS_MobileNetV2.pdf`](reports/IEEE_Paper_CA_MS_MobileNetV2.pdf) ([Markdown source](reports/IEEE_Paper_CA_MS_MobileNetV2.md))
 - **Interactive Publication Viewer:** [`reports/ieee_viewer/index.html`](reports/ieee_viewer/index.html)
