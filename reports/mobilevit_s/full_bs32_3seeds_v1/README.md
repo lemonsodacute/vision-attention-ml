@@ -1,5 +1,7 @@
 # MobileViT-S · Ba seed trên Google Colab T4
 
+**[Mở báo cáo trong Colab](https://colab.research.google.com/github/lemonsodacute/vision-attention-ml/blob/codex/mobilevit-s-colab/notebooks/04_Results_MobileViT_S.ipynb)** · Xem bảng điểm, lịch sử 80 epoch và ma trận nhầm lẫn từng seed mà không cần chạy lại.
+
 **Đã hoàn tất 240/240 epoch** với batch vật lý 32 và AMP FP16. Cả ba model khởi tạo
 ngẫu nhiên và dùng cùng bộ ROI 224 × 224 với đầu vào `fusion_3ch`.
 Lượt thử batch 16 được [lưu riêng](../full_80_seed42_v1/).

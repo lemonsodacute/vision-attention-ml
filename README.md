@@ -10,9 +10,11 @@
 
 Lightweight convolutional architecture and leakage-free multi-source benchmark for hot-rolled steel surface micro-defect classification under conveyor motion blur and specular glare.
 
-## MobileViT-S training
+## MobileViT-S results and training
 
-[Open MobileViT-S in Colab](https://colab.research.google.com/github/lemonsodacute/vision-attention-ml/blob/codex/mobilevit-s-colab/notebooks/03_Train_MobileViT_S.ipynb)
+**[View all three seeds in Colab](https://colab.research.google.com/github/lemonsodacute/vision-attention-ml/blob/codex/mobilevit-s-colab/notebooks/04_Results_MobileViT_S.ipynb)** · Saved tables, curves and confusion matrices open without a runtime, GPU or Drive.
+
+[Train or resume MobileViT-S in Colab](https://colab.research.google.com/github/lemonsodacute/vision-attention-ml/blob/codex/mobilevit-s-colab/notebooks/03_Train_MobileViT_S.ipynb)
 · [Hướng dẫn chạy, resume và đối chiếu cấu hình](docs/MOBILEVIT_S_COLAB.md)
 
 **Completed benchmark · batch 32 · seeds 42, 123, 2026 · 80 epochs each**
