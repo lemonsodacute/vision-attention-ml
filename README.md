@@ -15,12 +15,28 @@ Lightweight convolutional architecture and leakage-free multi-source benchmark f
 [Open MobileViT-S in Colab](https://colab.research.google.com/github/lemonsodacute/vision-attention-ml/blob/codex/mobilevit-s-colab/notebooks/03_Train_MobileViT_S.ipynb)
 · [Hướng dẫn chạy, resume và đối chiếu cấu hình](docs/MOBILEVIT_S_COLAB.md)
 
+**Completed benchmark · batch 32 · seeds 42, 123, 2026 · 80 epochs each**
+
+[Download the team ZIP with all three checkpoints](https://github.com/lemonsodacute/vision-attention-ml/releases/download/mobilevit-s-bs32-3seeds-80ep/mobilevit_s_bs32.zip)
+· [Results, class errors and plots](reports/mobilevit_s/full_bs32_3seeds_v1/)
+· [Mean and sample standard deviation](reports/mobilevit_s/full_bs32_3seeds_v1/summary.csv)
+· [Individual weights](https://github.com/lemonsodacute/vision-attention-ml/releases/tag/mobilevit-s-bs32-3seeds-80ep)
+
+Across three independently initialized runs, test Macro-F1 averaged 98.70% on clean NEU,
+80.04% on enriched images and 94.81% under glare. Motion blur reduced Macro-F1
+to 60.51% at 7 px and 47.19% at 11 px, with 53.97% across both blur levels.
+
+<details>
+<summary>Earlier single-seed pilot at batch 16</summary>
+
 **Earlier pilot · batch 16 · seed 42 · 80 epochs.** Validation Macro-F1 selected epoch 65
 (96.49%). Test Macro-F1 reached 99.17% on clean NEU, 86.36% on enriched images,
 64.17% under motion blur and 98.34% under glare.
 [Results, plots and configuration](reports/mobilevit_s/full_80_seed42_v1/)
 · [Download the best model](https://github.com/lemonsodacute/vision-attention-ml/releases/download/mobilevit-s-seed42-80ep/best.pth)
 · [All checkpoints](https://github.com/lemonsodacute/vision-attention-ml/releases/tag/mobilevit-s-seed42-80ep)
+
+</details>
 
 The current T4 benchmark trains three fresh models with seeds 42, 123 and 2026,
 batch size 32, AMP FP16 and 80 epochs each. Run all cells to start or recover.
