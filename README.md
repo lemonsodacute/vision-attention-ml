@@ -15,6 +15,13 @@ Lightweight convolutional architecture and leakage-free multi-source benchmark f
 [Open MobileViT-S in Colab](https://colab.research.google.com/github/lemonsodacute/vision-attention-ml/blob/codex/mobilevit-s-colab/notebooks/03_Train_MobileViT_S.ipynb)
 · [Hướng dẫn chạy, resume và đối chiếu cấu hình](docs/MOBILEVIT_S_COLAB.md)
 
+**Completed Colab run · seed 42 · 80 epochs.** Validation Macro-F1 selected epoch 65
+(96.49%). Test Macro-F1 reached 99.17% on clean NEU, 86.36% on enriched images,
+64.17% under motion blur and 98.34% under glare.
+[Results, plots and configuration](reports/mobilevit_s/full_80_seed42_v1/)
+· [Download the best model](https://github.com/lemonsodacute/vision-attention-ml/releases/download/mobilevit-s-seed42-80ep/best.pth)
+· [All checkpoints](https://github.com/lemonsodacute/vision-attention-ml/releases/tag/mobilevit-s-seed42-80ep)
+
 The Colab notebook pins the training code, keeps the runtime's CUDA stack and
 saves epoch checkpoints in Google Drive. Run steps 1–7 for a smoke test, then
 select `start` in step 8 for a fresh 80-epoch run or `resume` for a saved run.

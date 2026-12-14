@@ -1,0 +1,68 @@
+{
+  "config": {
+    "image_size": 224,
+    "num_classes": 6,
+    "pretrained": false,
+    "epochs": 80,
+    "batch_size": 16,
+    "learning_rate": 0.001,
+    "weight_decay": 0.0005,
+    "warmup_epochs": 5,
+    "eta_min": 1e-05,
+    "label_smoothing": 0.05,
+    "early_stopping_patience": 0,
+    "grad_clip_norm": 2.0,
+    "seeds": [
+      42
+    ],
+    "input_mode": "fusion_3ch",
+    "manifest_dir": "data/processed/manifests",
+    "num_workers": 0,
+    "cache_in_ram": false,
+    "use_enriched_train": true,
+    "use_offline_aug": true,
+    "dropout": 0.2,
+    "model_name": "mobilevit_s",
+    "run_type": "full",
+    "checkpoint_every_epoch": true,
+    "optimizer": "AdamW",
+    "scheduler": "LambdaLR-warmup-cosine",
+    "loss": "CrossEntropyLoss",
+    "amp": "float16",
+    "initial_scale": 1024.0,
+    "commit": "affba9708b71186189ecb68cd4c676d14f3a2d12",
+    "manifest_lock_sha256": "24c30d0f721b0a5d4360b46dd22411ca9e8f60c2b131fd192fd1e01fb2313f09",
+    "torch": "2.14.1+cu130",
+    "timm": "1.0.32",
+    "opencv": "4.14.0"
+  },
+  "model_name": "mobilevit_s",
+  "model_kwargs": {
+    "num_classes": 6,
+    "width_mult": 1.0,
+    "dropout": 0.2,
+    "ca_stages": [],
+    "use_multiscale": false,
+    "use_ca": false
+  },
+  "input_mode": "fusion_3ch",
+  "seed": 42,
+  "class_names": [
+    "crazing",
+    "inclusion",
+    "patches",
+    "pitted_surface",
+    "rolled-in_scale",
+    "scratches"
+  ],
+  "norm_mean": [
+    0.4670246273461825,
+    0.4912376336661423,
+    0.09272436167882597
+  ],
+  "norm_std": [
+    0.2001545790021839,
+    0.18913022457994655,
+    0.11340340989498568
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "action": "start",
+  "gpu": "Tesla T4",
+  "cuda": "13.0",
+  "python": "3.13.18 (main, Oct 26 2026, 15:28:15) [GCC 13.3.0]",
+  "pandas": "2.2.3",
+  "numpy": "2.4.6",
+  "verified_data": {
+    "status": "PASS",
+    "neu_roi_count": 1800,
+    "unique_images_verified": 11239,
+    "locked_csv_files": 11,
+    "zero_leakage_overlap": 0,
+    "split_counts": {
+      "train_raw": 1938,
+      "train_neu_raw": 1224,
+      "train_aug": 6600,
+      "train_neu_aug": 4500,
+      "val": 342,
+      "test_neu_clean": 360,
+      "test_enriched": 210,
+      "test_blur_7px.csv": 360,
+      "test_blur_11px.csv": 360,
+      "test_blur.csv": 720,
+      "test_glare.csv": 360
+    }
+  },
+  "epoch": 80,
+  "best_epoch": 65
+}
