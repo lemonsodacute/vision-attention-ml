@@ -1,9 +1,11 @@
-"""GPU-only entry point for the pinned MobileViT-S Colab notebook."""
+"""Run the locked, three-seed MobileViT-S benchmark on a Colab T4."""
 
 from __future__ import annotations
 
 import argparse
+import gc
 import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -20,21 +22,22 @@ import torch
 import yaml
 
 from src.datasets.roi_extractor import verify_all
-from src.datasets.steel_dataset import build_dataloaders
+from src.datasets.steel_dataset import SteelDefectDataset, build_dataloaders
 from src.engine.epoch_checkpoint import atomic_file, export_epoch, load_last, save_json
 from src.engine.trainer import run_experiment
 from src.evaluation.metrics import evaluate_checkpoint
 from src.evaluation.plots import plot_confusion_matrices, plot_learning_curves
 
+SEEDS = (42, 123, 2026)
 SIZES = {"val": 342, "test_neu_clean": 360, "test_enriched": 210,
-         "test_blur": 720, "test_glare": 360}
+         "test_blur_7px": 360, "test_blur_11px": 360, "test_blur": 720, "test_glare": 360}
 
 
 def experiment_config(smoke: bool) -> dict:
     cfg = yaml.safe_load((ROOT / "configs/mobilevit_s.yaml").read_text(encoding="utf-8"))
     # Refuse to silently inherit the other branch's defaults or a local CLI override.
     expected = {
-        "pretrained": False, "epochs": 80, "batch_size": 16, "seeds": [42],
+        "pretrained": False, "epochs": 80, "batch_size": 32, "seeds": list(SEEDS),
         "input_mode": "fusion_3ch", "num_classes": 6, "image_size": 224,
         "use_enriched_train": True, "use_offline_aug": True,
         "cache_in_ram": False, "num_workers": 0, "early_stopping_patience": 0,
@@ -43,7 +46,7 @@ def experiment_config(smoke: bool) -> dict:
         "dropout": 0.2, "label_smoothing": 0.05, "grad_clip_norm": 2.0,
     }
     if cfg != expected:
-        raise ValueError("Unexpected MobileViT-S recipe. Restore the notebook's pinned checkout.")
+        raise ValueError("Unexpected MobileViT-S recipe. Check the branch and YAML.")
     lock = ROOT / cfg["manifest_dir"] / "MANIFEST_LOCK.json"
     cfg.update(
         model_name="mobilevit_s", run_type="smoke" if smoke else "full",
@@ -53,6 +56,8 @@ def experiment_config(smoke: bool) -> dict:
         manifest_lock_sha256=hashlib.sha256(lock.read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
         torch=str(torch.__version__), timm=str(timm.__version__), opencv=cv2.__version__,
     )
+    # Cache uint8 inputs in host RAM only on Colab, reusing the same train-only statistics.
+    cfg["cache_in_ram"] = True
     if smoke:
         cfg.update(epochs=2, smoke_batches=2)
     return cfg
@@ -81,7 +86,7 @@ def export_report(report: dict, history: dict, directory: Path) -> None:
         handle.write(frame.to_csv(index=False).encode())
     print(frame.to_string(index=False, float_format=lambda value: f"{value:.2f}"))
     plot_learning_curves({"MobileViT-S": [history]}, directory / "curves.png",
-                         title="MobileViT-S | Training and validation | Seed 42", dpi=160)
+                         title=f"MobileViT-S | Training and validation | Seed {report['seed']}", dpi=160)
     for group, left, right in (
         ("clean", "test_neu_clean", "test_enriched"), ("stress", "test_blur", "test_glare"),
     ):
@@ -106,61 +111,117 @@ def evaluate(directory: Path, cfg: dict) -> None:
         norm_stats={"mean": best["norm_mean"], "std": best["norm_std"]},
     )
     loaders.pop("train", None)
+    for name in ("test_blur_7px", "test_blur_11px"):
+        dataset = SteelDefectDataset(
+            ROOT / "data/stress_test" / f"{name}.csv", input_mode=best["input_mode"],
+            norm_mean=best["norm_mean"], norm_std=best["norm_std"], cache_in_ram=False,
+        )
+        loaders[name] = torch.utils.data.DataLoader(dataset, batch_size=cfg["batch_size"])
     print(f"Evaluating validation winner from epoch {best['best_epoch']}", flush=True)
     report = evaluate_checkpoint(str(directory / "best.pth"), loaders, device="cuda")
     export_report(report, state["history"], directory)
 
 
+def train_seed(directory: Path, cfg: dict, seed: int, verification: dict) -> None:
+    """Restart only the unfinished epoch after a real CUDA OOM or a disconnected runtime."""
+    smoke = cfg["run_type"] == "smoke"
+    args = ("mobilevit_s", seed, cfg, str(directory))
+    marker = directory.with_name(directory.name + "_oom.json")
+    last = directory / "last.pth"
+    fallback = json.loads(marker.read_text()) if marker.exists() else None
+    if last.exists():
+        state = load_last(directory, cfg)
+        if state["metadata"]["seed"] != seed:
+            raise ValueError("Wrong seed in checkpoint")
+        if state["epoch"] == cfg["epochs"]:
+            export_epoch(directory, state, write_best=True)
+            print(f"Seed {seed} already complete. Verified last.pth.", flush=True)
+        del state
+    else:
+        if directory.exists() and any(directory.iterdir()):
+            raise FileExistsError(f"Non-empty folder without last.pth: {directory}")
+    directory.parent.mkdir(parents=True, exist_ok=True)
+
+    def attempt(chunk):
+        if smoke and not last.exists():
+            run_experiment(*args, stop_after_epoch=1, microbatch_size=chunk)
+            if load_last(directory, cfg)["epoch"] != 1:
+                raise RuntimeError("First smoke checkpoint was not saved")
+        if not last.exists() or load_last(directory, cfg)["epoch"] < cfg["epochs"]:
+            run_experiment(*args, resume=last.exists(), microbatch_size=chunk)
+
+    try:
+        attempt(16 if fallback else None)
+    except torch.cuda.OutOfMemoryError:
+        if fallback:
+            raise
+        fallback = {"seed": seed, "reason": "CUDA OOM at batch 32", "microbatch": 16,
+                    "from_epoch": 1 + (load_last(directory, cfg)["epoch"] if last.exists() else 0)}
+        save_json(marker, fallback)
+    else:
+        fallback = fallback or {}
+    if fallback and (not last.exists() or load_last(directory, cfg)["epoch"] < cfg["epochs"]):
+        gc.collect()
+        torch.cuda.empty_cache()
+        print(f"Retry with effective batch 32 (16 x 2): {fallback}", flush=True)
+        attempt(16)
+    state = load_last(directory, cfg)
+    if state["epoch"] != cfg["epochs"] or not state["scaler_state_dict"]:
+        raise RuntimeError("Final epoch or CUDA AMP state missing")
+    if smoke and state["history"]["lrs"] != [0.0002, 0.0004]:
+        raise RuntimeError("Scheduler did not resume at the expected warmup step")
+    best = torch.load(directory / "best.pth", weights_only=True, map_location="cpu")
+    embedded = state["best_checkpoint"]
+    if best["best_epoch"] != embedded["best_epoch"] or best["seed"] != seed:
+        raise RuntimeError("Inconsistent seed or best epoch")
+    torch.testing.assert_close(best["model_state_dict"], embedded["model_state_dict"], atol=0, rtol=0)
+    info = {
+        "seed": seed, "gpu": torch.cuda.get_device_name(0), "cuda": torch.version.cuda,
+        "python": sys.version, "pandas": pd.__version__, "numpy": np.__version__,
+        "verified_data": verification, "epoch": state["epoch"], "best_epoch": best["best_epoch"],
+        "oom_fallback": fallback or None,
+    }
+    save_json(directory / "run.json", info)
+    print(f"Saved seed {seed} | {state['epoch']} epochs | best {best['best_epoch']}", flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("smoke", "start", "resume", "evaluate"))
+    parser.add_argument("action", choices=("smoke", "sweep", "evaluate"))
     parser.add_argument("--run-dir", type=Path, required=True)
     args = parser.parse_args()
     directory = args.run_dir.resolve()
     os.chdir(ROOT)
-    if not torch.cuda.is_available():
-        raise RuntimeError("CUDA unavailable. Select a GPU runtime in Colab and reconnect.")
+    if not torch.cuda.is_available() or "T4" not in torch.cuda.get_device_name(0):
+        raise RuntimeError("Select a Tesla T4 GPU runtime in Colab.")
     torch.set_num_threads(2)
     cv2.setNumThreads(1)
     smoke = args.action == "smoke"
     cfg = experiment_config(smoke)
-    if args.action in ("start", "smoke") and directory.exists() and any(directory.iterdir()):
-        raise FileExistsError("Output exists. Use resume for the full run or choose a fresh directory.")
-    if args.action in ("resume", "evaluate") and not (directory / "last.pth").is_file():
-        raise FileNotFoundError(f"Missing {directory / 'last.pth'}. Check Drive and the run name.")
-    print(f"MobileViT-S | {args.action} | {torch.cuda.get_device_name(0)} | {directory}", flush=True)
     verification = verify_all(ROOT)
-    if args.action == "evaluate":
-        evaluate(directory, cfg)
-        return
-    arguments = ("mobilevit_s", 42, cfg, str(directory))
     if smoke:
-        # Deliberately interrupt after the first short epoch, then reconstruct all objects.
-        run_experiment(*arguments, stop_after_epoch=1)
-        if load_last(directory, cfg)["epoch"] != 1:
-            raise RuntimeError("First smoke checkpoint was not saved")
-        run_experiment(*arguments, resume=True)
-    else:
-        run_experiment(*arguments, resume=args.action == "resume")
-    state = load_last(directory, cfg)
-    if state["epoch"] != cfg["epochs"] or not state["scaler_state_dict"]:
-        raise RuntimeError("Final epoch or CUDA AMP state missing")
-    best = torch.load(directory / "best.pth", weights_only=True, map_location="cpu")
-    embedded = state["best_checkpoint"]
-    if best["best_epoch"] != embedded["best_epoch"] or any(
-        not torch.equal(best["model_state_dict"][key], value)
-        for key, value in embedded["model_state_dict"].items()
-    ):
-        raise RuntimeError("Inconsistent best epoch")
-    if smoke and state["history"]["lrs"] != [0.0002, 0.0004]:
-        raise RuntimeError("Scheduler did not resume at the expected warmup step")
-    info = {
-        "action": args.action, "gpu": torch.cuda.get_device_name(0), "cuda": torch.version.cuda,
-        "python": sys.version, "pandas": pd.__version__, "numpy": np.__version__,
-        "verified_data": verification, "epoch": state["epoch"], "best_epoch": best["best_epoch"],
-    }
-    save_json(directory / "run.json", info)
-    print(f"PASS | {state['epoch']} epochs | best epoch {best['best_epoch']} | {directory}", flush=True)
+        if directory.exists():
+            raise FileExistsError("Use a fresh smoke directory")
+        train_seed(directory, cfg, SEEDS[0], verification)
+        print("Smoke PASS | batch 32 | save + resume", flush=True)
+        return
+
+    from scripts.mobilevit_handoff import package_results, stage_seed
+
+    if (directory / "last.pth").exists():
+        raise ValueError("Use a new parent folder for the three-seed benchmark")
+    for seed in SEEDS:
+        folder = directory / f"seed{seed}"
+        config = {**cfg, "seed": seed}
+        print(f"Seed {seed} | {folder}", flush=True)
+        if args.action == "sweep":
+            train_seed(folder, config, seed, verification)
+        stage_seed(directory, config)
+    # No test set is scored until all three validation winners are final.
+    for seed in SEEDS:
+        evaluate(directory / f"seed{seed}", {**cfg, "seed": seed})
+    package_results(directory, cfg, SIZES)
+    print(f"PASS | 3 x 80 epochs | {directory / 'mobilevit_s_bs32.zip'}", flush=True)
 
 
 if __name__ == "__main__":

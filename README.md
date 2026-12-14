@@ -15,25 +15,28 @@ Lightweight convolutional architecture and leakage-free multi-source benchmark f
 [Open MobileViT-S in Colab](https://colab.research.google.com/github/lemonsodacute/vision-attention-ml/blob/codex/mobilevit-s-colab/notebooks/03_Train_MobileViT_S.ipynb)
 · [Hướng dẫn chạy, resume và đối chiếu cấu hình](docs/MOBILEVIT_S_COLAB.md)
 
-**Completed Colab run · seed 42 · 80 epochs.** Validation Macro-F1 selected epoch 65
+**Earlier pilot · batch 16 · seed 42 · 80 epochs.** Validation Macro-F1 selected epoch 65
 (96.49%). Test Macro-F1 reached 99.17% on clean NEU, 86.36% on enriched images,
 64.17% under motion blur and 98.34% under glare.
 [Results, plots and configuration](reports/mobilevit_s/full_80_seed42_v1/)
 · [Download the best model](https://github.com/lemonsodacute/vision-attention-ml/releases/download/mobilevit-s-seed42-80ep/best.pth)
 · [All checkpoints](https://github.com/lemonsodacute/vision-attention-ml/releases/tag/mobilevit-s-seed42-80ep)
 
-The Colab notebook pins the training code, keeps the runtime's CUDA stack and
-saves epoch checkpoints in Google Drive. Run steps 1–7 for a smoke test, then
-select `start` in step 8 for a fresh 80-epoch run or `resume` for a saved run.
-Step 9 evaluates the validation winner after the full run.
+The current T4 benchmark trains three fresh models with seeds 42, 123 and 2026,
+batch size 32, AMP FP16 and 80 epochs each. Run all cells to start or recover.
+A new run resolves the branch HEAD and saves its SHA on Drive. Only the saved
+SHA is used for recovery. Each seed has a separate directory. Once all three
+finish, the notebook evaluates six test splits plus validation and exports
+`mobilevit_s_bs32.zip` under `MyDrive/HMUD/mobilevit_s/full_bs32_3seeds_v1/`.
+The batch-16 pilot above is excluded from these results.
 
 ### Local training
 
 The MobileViT-S experiment uses `timm` with random initialization, six output classes,
-224 × 224 `fusion_3ch` inputs, and the upstream locked multi-source split. The default
-run uses 80 epochs, seed 42, AdamW, warmup and cosine decay. Batch size is 16 for a
-6 GB GPU. Images are loaded on demand with `cache_in_ram: false` to limit host memory.
-Set `seeds: [42, 123, 2026]` in `configs/mobilevit_s.yaml` for three runs.
+224 × 224 `fusion_3ch` inputs, and the upstream locked multi-source split. The current
+recipe uses batch 32, seeds 42, 123 and 2026, AdamW, warmup and cosine decay.
+Use the T4 notebook for the full run. The local config reads images on demand
+to limit host memory. For a CPU-only contract check, run the tests below.
 The ROI release contains 1,800 NEU images, 700 Severstal ROIs and 350 X-SDD images.
 The class correspondence follows the upstream project's enrichment protocol.
 

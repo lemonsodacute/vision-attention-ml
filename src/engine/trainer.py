@@ -97,6 +97,7 @@ def _train_one_epoch(
     device: torch.device,
     cuda_avail: bool,
     grad_clip_norm: float,
+    microbatch_size: int | None = None,
 ) -> tuple[float, float, bool]:
     """Run one training epoch with AMP autocast, grad clipping, and step tracking."""
     model.train()
@@ -106,15 +107,21 @@ def _train_one_epoch(
     stepped_in_epoch = False
 
     for images, targets in loader:
-        images = images.to(device, non_blocking=cuda_avail)
-        targets = targets.to(device, non_blocking=cuda_avail)
-
         optimizer.zero_grad(set_to_none=True)
-        with torch.amp.autocast("cuda", enabled=cuda_avail):
-            logits = model(images)
-            loss = criterion(logits, targets)
-
-        scaler.scale(loss).backward()
+        # Keep the original shuffled batch and update once, even for a short final batch.
+        count = images.size(0)
+        chunk = microbatch_size or count
+        for start in range(0, count, chunk):
+            x = images[start:start + chunk].to(device, non_blocking=cuda_avail)
+            y = targets[start:start + chunk].to(device, non_blocking=cuda_avail)
+            with torch.amp.autocast("cuda", enabled=cuda_avail):
+                logits = model(x)
+                loss = criterion(logits, y)
+            scaled_loss = loss if len(y) == count else loss * (len(y) / count)
+            scaler.scale(scaled_loss).backward()
+            total_loss += float(loss.item()) * len(y)
+            total_correct += int((logits.argmax(dim=1) == y).sum().item())
+            total_samples += len(y)
         if grad_clip_norm > 0:
             scaler.unscale_(optimizer)
             torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip_norm)
@@ -123,12 +130,6 @@ def _train_one_epoch(
         scaler.update()
         if scaler.get_scale() >= scale_before:
             stepped_in_epoch = True
-
-        batch_size = images.size(0)
-        total_loss += float(loss.item()) * batch_size
-        preds = logits.argmax(dim=1)
-        total_correct += int((preds == targets).sum().item())
-        total_samples += batch_size
 
     return total_loss / total_samples, total_correct / total_samples, stepped_in_epoch
 
@@ -180,6 +181,7 @@ def run_experiment(
     *,
     resume: bool = False,
     stop_after_epoch: int | None = None,
+    microbatch_size: int | None = None,
 ) -> dict[str, Any]:
     """Optionally persist each epoch. A pause never changes the planned LR schedule."""
     if "manifest_dir" not in config or not config["manifest_dir"]:
@@ -331,6 +333,7 @@ def run_experiment(
             device=device,
             cuda_avail=cuda_avail,
             grad_clip_norm=grad_clip_norm,
+            microbatch_size=microbatch_size,
         )
         val_loss, val_acc, val_f1 = _evaluate_epoch(
             model=model,
