@@ -1,8 +1,15 @@
 """Small CPU contract tests. No training or downloads of benchmark data."""
 
+import hashlib
 import json
+import os
+import re
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -88,3 +95,36 @@ class VariantTests(unittest.TestCase):
         source = str(book)
         for key in ("--no-index", "--offline", "CACHE_ONLY", "source.zip", "codex/mobilevit-s-ablation"):
             self.assertIn(key, source)
+
+    def test_notebook_repairs_partial_cache_then_reads_without_git(self):
+        book = json.loads((ROOT / "notebooks/05_MobileViT_S_V4.ipynb").read_bytes())
+        source = "".join(next(c["source"] for c in book["cells"] if c["id"] == "snapshot"))
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            cache = folder / "cache"
+            cache.mkdir()
+            commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+            archive = cache / "source.zip"
+            with zipfile.ZipFile(archive, "w") as z:
+                z.comment = commit.encode()
+                z.writestr("test", "missing figures")
+            (cache / "source.json").write_text(json.dumps({
+                "commit": commit, "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+            }))
+            scope = {**globals(), "CACHE": cache, "FULL": folder / "run", "check_drive": lambda: None,
+                     "CACHE_ONLY": True, "work": d, "repo": ROOT}
+            # Test the notebook's actual git archive, using the local checkout in place of a fetch.
+            source = source.replace('dir="/content"', 'dir=work')
+            start, end = source.index("    checkout ="), source.index("    if spec and rev !=")
+            source = source[:start] + '    checkout, rev = repo, spec["commit"]\n' + source[end:]
+            with self.assertRaises(FileNotFoundError):
+                exec(source, scope)
+            scope["CACHE_ONLY"] = False
+            exec(source, scope)
+            scope["CACHE_ONLY"] = True
+            with patch("subprocess.Popen", side_effect=AssertionError("unexpected git command")):
+                exec(source, scope)
+            root = scope["ROOT"]
+            self.assertEqual((root / "SOURCE_COMMIT").read_text(), commit)
+            for fig in ("fig02_preprocessing_fusion_grid.png", "fig03_dataset_distribution_enrichment.png"):
+                self.assertGreater((root / "reports/figures" / fig).stat().st_size, 0)
