@@ -27,11 +27,13 @@ RELEASE_URL = (
 )
 
 
-def verified_release(archive: Path) -> None:
+def verified_release(archive: Path, *, offline: bool = False) -> None:
     """Use the same pinned ZIP for cached, manual and automatic downloads."""
     archive.parent.mkdir(parents=True, exist_ok=True)
     source = archive
     if not archive.is_file():
+        if offline:
+            raise FileNotFoundError(f"Offline mode requires the original ROI ZIP at {archive}")
         print(f"Downloading {RELEASE_URL}", flush=True)
         source = archive.with_suffix(".download")
         with urllib.request.urlopen(RELEASE_URL, timeout=90) as response, source.open("wb") as out:
@@ -64,12 +66,13 @@ def restore_manifests(root: Path, bundle: zipfile.ZipFile, lock: dict) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--offline", action="store_true", help="Fail if the local ZIP is absent")
     parser.add_argument("--archive", type=Path, default=PROJECT_ROOT / "data/raw/roi224-v1.0.0.zip")
     args = parser.parse_args()
     manifest_dir = PROJECT_ROOT / "data/processed/manifests"
     lock = json.loads((manifest_dir / "MANIFEST_LOCK.json").read_text(encoding="utf-8"))
     archive = args.archive.resolve()
-    verified_release(archive)
+    verified_release(archive, offline=args.offline)
     with zipfile.ZipFile(archive) as bundle:
         restore_manifests(PROJECT_ROOT, bundle, lock)
         for entry in bundle.infolist():

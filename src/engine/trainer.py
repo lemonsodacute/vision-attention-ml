@@ -65,6 +65,8 @@ def _resolve_model_kwargs(model_name: str, config: dict[str, Any]) -> dict[str, 
     num_classes = int(config.get("num_classes", len(CLASS_NAMES)))
     width_mult = float(config.get("width_mult", 1.0))
     dropout = float(config.get("dropout", 0.2))
+    if model_name.startswith("mobilevit_s_"):
+        return {"num_classes": num_classes, "dropout": dropout}
 
     if model_name == "ca_ms_mobilenetv2":
         raw_ca_stages = config.get("ca_stages")

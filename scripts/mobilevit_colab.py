@@ -7,6 +7,7 @@ import gc
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -27,13 +28,24 @@ from src.engine.epoch_checkpoint import atomic_file, export_epoch, load_last, sa
 from src.engine.trainer import run_experiment
 from src.evaluation.metrics import evaluate_checkpoint
 from src.evaluation.plots import plot_confusion_matrices, plot_learning_curves
+from src.models.mobilevit_s_variants import VARIANTS
 
 SEEDS = (42, 123, 2026)
 SIZES = {"val": 342, "test_neu_clean": 360, "test_enriched": 210,
          "test_blur_7px": 360, "test_blur_11px": 360, "test_blur": 720, "test_glare": 360}
 
 
-def experiment_config(smoke: bool) -> dict:
+def source_commit() -> str:
+    """A cached git archive has the same revision as the source checkout."""
+    if (ROOT / ".git").exists():
+        return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    commit = (ROOT / "SOURCE_COMMIT").read_text(encoding="ascii").strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError("Invalid cached revision")
+    return commit
+
+
+def experiment_config(smoke: bool, variant: str = "v1") -> dict:
     cfg = yaml.safe_load((ROOT / "configs/mobilevit_s.yaml").read_text(encoding="utf-8"))
     # Refuse to silently inherit the other branch's defaults or a local CLI override.
     expected = {
@@ -49,10 +61,10 @@ def experiment_config(smoke: bool) -> dict:
         raise ValueError("Unexpected MobileViT-S recipe. Check the branch and YAML.")
     lock = ROOT / cfg["manifest_dir"] / "MANIFEST_LOCK.json"
     cfg.update(
-        model_name="mobilevit_s", run_type="smoke" if smoke else "full",
+        model_name=VARIANTS[variant], run_type="smoke" if smoke else "full",
         checkpoint_every_epoch=True, optimizer="AdamW", scheduler="LambdaLR-warmup-cosine",
         loss="CrossEntropyLoss", amp="float16", initial_scale=1024.0,
-        commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+        commit=source_commit(),
         manifest_lock_sha256=hashlib.sha256(lock.read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
         torch=str(torch.__version__), timm=str(timm.__version__), opencv=cv2.__version__,
     )
@@ -85,15 +97,16 @@ def export_report(report: dict, history: dict, directory: Path) -> None:
     with atomic_file(directory / "metrics.csv") as handle:
         handle.write(frame.to_csv(index=False).encode())
     print(frame.to_string(index=False, float_format=lambda value: f"{value:.2f}"))
-    plot_learning_curves({"MobileViT-S": [history]}, directory / "curves.png",
-                         title=f"MobileViT-S | Training and validation | Seed {report['seed']}", dpi=160)
+    title = report["model_name"].replace("mobilevit_s", "MobileViT-S").replace("_", " + ")
+    plot_learning_curves({title: [history]}, directory / "curves.png",
+                         title=f"{title} | Training and validation | Seed {report['seed']}", dpi=160)
     for group, left, right in (
         ("clean", "test_neu_clean", "test_enriched"), ("stress", "test_blur", "test_glare"),
     ):
         plot_confusion_matrices(
             np.asarray(splits[left]["confusion_matrix"]), np.asarray(splits[right]["confusion_matrix"]),
             directory / f"confusion_{group}.png", class_names=report["class_names"],
-            left_title=left, right_title=right, title="MobileViT-S | Row-normalized confusion matrices",
+            left_title=left, right_title=right, title=f"{title} | Row-normalized confusion matrices",
             highlight_pairs=[], dpi=160,
         )
 
@@ -119,13 +132,16 @@ def evaluate(directory: Path, cfg: dict) -> None:
         loaders[name] = torch.utils.data.DataLoader(dataset, batch_size=cfg["batch_size"])
     print(f"Evaluating validation winner from epoch {best['best_epoch']}", flush=True)
     report = evaluate_checkpoint(str(directory / "best.pth"), loaders, device="cuda")
+    if cfg["model_name"] != VARIANTS["v1"]:
+        # The existing metrics interface names THOP's unscaled MACs / 1e9 flops_g.
+        report["macs_g"] = report.pop("flops_g")
     export_report(report, state["history"], directory)
 
 
 def train_seed(directory: Path, cfg: dict, seed: int, verification: dict) -> None:
     """Restart only the unfinished epoch after a real CUDA OOM or a disconnected runtime."""
     smoke = cfg["run_type"] == "smoke"
-    args = ("mobilevit_s", seed, cfg, str(directory))
+    args = (cfg.get("model_name", VARIANTS["v1"]), seed, cfg, str(directory))
     marker = directory.with_name(directory.name + "_oom.json")
     last = directory / "last.pth"
     fallback = json.loads(marker.read_text()) if marker.exists() else None
@@ -166,7 +182,8 @@ def train_seed(directory: Path, cfg: dict, seed: int, verification: dict) -> Non
         print(f"Retry with effective batch 32 (16 x 2): {fallback}", flush=True)
         attempt(16)
     state = load_last(directory, cfg)
-    if state["epoch"] != cfg["epochs"] or not state["scaler_state_dict"]:
+    cpu_check = smoke and cfg.get("amp") == "off" and not torch.cuda.is_available()
+    if state["epoch"] != cfg["epochs"] or (not cpu_check and not state["scaler_state_dict"]):
         raise RuntimeError("Final epoch or CUDA AMP state missing")
     if smoke and state["history"]["lrs"] != [0.0002, 0.0004]:
         raise RuntimeError("Scheduler did not resume at the expected warmup step")
@@ -176,7 +193,7 @@ def train_seed(directory: Path, cfg: dict, seed: int, verification: dict) -> Non
         raise RuntimeError("Inconsistent seed or best epoch")
     torch.testing.assert_close(best["model_state_dict"], embedded["model_state_dict"], atol=0, rtol=0)
     info = {
-        "seed": seed, "gpu": torch.cuda.get_device_name(0), "cuda": torch.version.cuda,
+        "seed": seed, "gpu": "cpu" if cpu_check else torch.cuda.get_device_name(0), "cuda": torch.version.cuda,
         "python": sys.version, "pandas": pd.__version__, "numpy": np.__version__,
         "verified_data": verification, "epoch": state["epoch"], "best_epoch": best["best_epoch"],
         "oom_fallback": fallback or None,
@@ -189,21 +206,31 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("smoke", "sweep", "evaluate"))
     parser.add_argument("--run-dir", type=Path, required=True)
+    parser.add_argument("--variant", default="v1", choices=tuple(VARIANTS))
+    parser.add_argument("--cpu-smoke", action="store_true", help="Local two-batch check only")
     args = parser.parse_args()
     directory = args.run_dir.resolve()
     os.chdir(ROOT)
-    if not torch.cuda.is_available() or "T4" not in torch.cuda.get_device_name(0):
+    smoke = args.action == "smoke"
+    if args.cpu_smoke:
+        if not smoke:
+            parser.error("--cpu-smoke is only for smoke")
+        os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
+        if torch.cuda.is_available():
+            raise RuntimeError("Set CUDA_VISIBLE_DEVICES=-1 before launching CPU smoke")
+    elif not torch.cuda.is_available() or "T4" not in torch.cuda.get_device_name(0):
         raise RuntimeError("Select a Tesla T4 GPU runtime in Colab.")
     torch.set_num_threads(2)
     cv2.setNumThreads(1)
-    smoke = args.action == "smoke"
-    cfg = experiment_config(smoke)
+    cfg = experiment_config(smoke, args.variant)
+    if args.cpu_smoke:
+        cfg.update(cache_in_ram=False, batch_size=2, amp="off")
     verification = verify_all(ROOT)
     if smoke:
         if directory.exists():
             raise FileExistsError("Use a fresh smoke directory")
         train_seed(directory, cfg, SEEDS[0], verification)
-        print("Smoke PASS | batch 32 | save + resume", flush=True)
+        print(f"Smoke PASS | {cfg['model_name']} | batch {cfg['batch_size']} | save + resume", flush=True)
         return
 
     from scripts.mobilevit_handoff import package_results, stage_seed
@@ -221,7 +248,8 @@ def main() -> None:
     for seed in SEEDS:
         evaluate(directory / f"seed{seed}", {**cfg, "seed": seed})
     package_results(directory, cfg, SIZES)
-    print(f"PASS | 3 x 80 epochs | {directory / 'mobilevit_s_bs32.zip'}", flush=True)
+    archive = directory / (cfg["model_name"] + "_bs32.zip")
+    print(f"PASS | 3 x 80 epochs | {archive}", flush=True)
 
 
 if __name__ == "__main__":

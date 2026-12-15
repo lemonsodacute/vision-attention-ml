@@ -5,9 +5,10 @@ from __future__ import annotations
 import torch.nn as nn
 
 from src.models.ca_ms_mobilenet_v2 import CAMSMobileNetV2
+from src.models.mobilevit_s_variants import VARIANTS
 
 
-SUPPORTED_MODELS = ("mobilenetv2", "cbam_mobilenetv2", "ca_ms_mobilenetv2", "mobilevit_s")
+SUPPORTED_MODELS = ("mobilenetv2", "cbam_mobilenetv2", "ca_ms_mobilenetv2", *VARIANTS.values())
 
 
 def build_model(
@@ -30,6 +31,11 @@ def build_model(
         from src.models.mobilevit_s import MobileViTS
 
         return MobileViTS(num_classes=num_classes, dropout=dropout)
+
+    if key in VARIANTS.values():
+        from src.models.mobilevit_s_variants import MobileViTSVariant
+
+        return MobileViTSVariant(key, num_classes=num_classes, dropout=dropout)
 
     if key == "mobilenetv2":
         from src.models.mobilenet_v2_base import MobileNetV2Base

@@ -13,7 +13,8 @@ import pandas as pd
 import torch
 
 from src.engine.epoch_checkpoint import atomic_file, load_last, save_json, save_torch
-from src.models.mobilevit_s import MobileViTS
+from src.models.factory import build_model
+from src.models.mobilevit_s_variants import VARIANTS
 
 ROOT = Path(__file__).resolve().parents[1]
 SPLITS = {
@@ -28,11 +29,11 @@ def read(path: Path) -> dict:
 
 
 @torch.inference_mode()
-def verify_model(path: Path, seed: int) -> None:
+def verify_model(path: Path, seed: int, model_name: str = "mobilevit_s") -> None:
     best = torch.load(path, weights_only=True, map_location="cpu")
-    if best["seed"] != seed or best["model_name"] != "mobilevit_s":
+    if best["seed"] != seed or best["model_name"] != model_name or model_name not in VARIANTS.values():
         raise ValueError(f"Checkpoint seed/model mismatch: {path}")
-    model = MobileViTS().eval()
+    model = build_model(model_name, **best.get("model_kwargs", {})).eval()
     model.load_state_dict(best["model_state_dict"], strict=True)
     inputs = torch.linspace(-1, 1, 2 * 3 * 224 * 224).reshape(2, 3, 224, 224)
     for output, shape in ((model(inputs), (2, 6)), (model.extract_features(inputs), (2, 640))):
@@ -68,12 +69,13 @@ def stage_seed(root: Path, cfg: dict) -> None:
     check_history(state["history"], best)
     out = root / "handoff"
     out.mkdir(exist_ok=True)
-    name = f"mobilevit_s_seed{seed}"
+    model_name = cfg["model_name"]
+    name = f"{model_name}_seed{seed}"
     path = out / f"{name}.pth"
     save_torch(path, best)
-    verify_model(path, seed)
+    verify_model(path, seed, model_name)
     save_json(out / f"{name}_history.json", {
-        "model_name": "mobilevit_s", "seed": seed, "epoch": 80, "best_epoch": best["best_epoch"],
+        "model_name": model_name, "seed": seed, "epoch": 80, "best_epoch": best["best_epoch"],
         "best_val_macro_f1": best["val_macro_f1"], **state["history"],
     })
     print(f"{name} verified | 80 epochs | strict=True | logits (2,6) | features (2,640)", flush=True)
@@ -112,7 +114,16 @@ def analysis(reports: list[dict], runs: list[dict]) -> str:
     batch = ("Sau lỗi CUDA OOM, seed " + ", ".join(fallback) +
              " dùng hai vi lô 16. BatchNorm khi đó tính thống kê riêng trên 16 ảnh."
              if fallback else "Cả ba lượt dùng batch vật lý 32.")
+    name = reports[0].get("model_name", "mobilevit_s")
+    architecture = {
+        VARIANTS["v1"]: "V1 · Kiến trúc gốc.",
+        VARIANTS["v2"]: "V2 · SE sau ba khối MobileViT.",
+        VARIANTS["v3"]: "V3 · Nhánh dư đa tỉ lệ 3 × 3 và 5 × 5 sau ba khối MobileViT.",
+        VARIANTS["v4"]: "V4 · Nhánh dư đa tỉ lệ 3 × 3 và 5 × 5 rồi SE sau ba khối MobileViT.",
+    }[name]
     return f"""# MobileViT-S trên sáu lớp khuyết tật bề mặt thép
+
+{architecture}
 
 Các khối MV2 mở rộng số kênh, dùng tích chập theo từng kênh để nhận dạng kết cấu cục bộ
 rồi chiếu về số kênh thấp hơn. Trong khối MobileViT, tích chập 3 × 3 và 1 × 1 tạo bản đồ
@@ -146,15 +157,37 @@ qua cả ba seed. Mỗi ảnh được đánh giá ba lần.
 """
 
 
+def comparison(frame: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """Compare a completed run to V1 using matched seeds and percentage points."""
+    folder = ROOT / "reports/mobilevit_s/full_bs32_3seeds_v1"
+    original = read(folder / "environment.json")
+    for key in ("seeds", "epochs", "batch_size", "pretrained", "input_mode", "manifest_lock_sha256",
+                "optimizer", "learning_rate", "weight_decay", "scheduler", "eta_min", "warmup_epochs",
+                "amp", "label_smoothing", "early_stopping_patience", "image_size", "timm"):
+        if cfg[key] != original[key]:
+            raise ValueError(f"Cannot compare runs with different {key}")
+    base = pd.read_csv(folder / "metrics.csv")
+    keys = ["seed", "split", "num_samples"]
+    pairs = frame.merge(base, on=keys, suffixes=("_new", "_v1"), validate="one_to_one")
+    if len(pairs) != len(frame) or len(pairs) != len(base) or len(pairs) != 21:
+        raise ValueError("Incomplete V1 pairing")
+    for field in ("macro_f1", "accuracy"):
+        pairs[field + "_delta_pp"] = pairs[field + "_new"] - pairs[field + "_v1"]
+    return pairs
+
+
 def package_results(root: Path, cfg: dict, sizes: dict) -> None:
     out = root / "handoff"
+    model_name = cfg["model_name"]
     reports, runs, rows, files = [], [], [], []
     for seed in cfg["seeds"]:
         folder = root / f"seed{seed}"
         report, run = read(folder / "evaluation.json"), read(folder / "run.json")
-        base = f"mobilevit_s_seed{seed}"
+        base = f"{model_name}_seed{seed}"
         history = read(out / f"{base}_history.json")
-        if (report["seed"] != seed or run["seed"] != seed or run["epoch"] != 80
+        if (report.get("model_name", "mobilevit_s") != model_name
+                or history.get("model_name", "mobilevit_s") != model_name
+                or report["seed"] != seed or run["seed"] != seed or run["epoch"] != 80
                 or report["best_epoch"] != history["best_epoch"] or run["best_epoch"] != history["best_epoch"]
                 or report["val_macro_f1_ckpt"] != history["best_val_macro_f1"]
                 or {k: v["num_samples"] for k, v in report["splits"].items()} != sizes):
@@ -174,12 +207,20 @@ def package_results(root: Path, cfg: dict, sizes: dict) -> None:
     summary = frame.groupby("split", sort=False)[["accuracy", "macro_f1", "macro_precision", "macro_recall"]]
     stats = summary.agg(["mean", "std"])
     stats.columns = ["_".join(col) for col in stats.columns]
-    for name, data in {
+    exports = {
         source.as_posix(): (ROOT / source).read_bytes(),
         "analysis.md": analysis(reports, runs).encode(),
         "metrics.csv": frame.to_csv(index=False).encode(),
         "summary.csv": stats.to_csv().encode(),
-    }.items():
+    }
+    if model_name != VARIANTS["v1"]:
+        variant_source = Path("src/models/mobilevit_s_variants.py")
+        exports[variant_source.as_posix()] = (ROOT / variant_source).read_bytes()
+        paired = comparison(frame, cfg)
+        exports["vs_v1.csv"] = paired.to_csv(index=False).encode()
+        print("Mean changes from V1 (percentage points)")
+        print(paired.groupby("split")[["macro_f1_delta_pp", "accuracy_delta_pp"]].mean().round(3))
+    for name, data in exports.items():
         with atomic_file(out / name) as handle:
             handle.write(data)
         files.append(name)
@@ -188,11 +229,12 @@ def package_results(root: Path, cfg: dict, sizes: dict) -> None:
         for name in files:
             digest = hashlib.sha256((out / name).read_bytes()).hexdigest()
             handle.write(f"{digest}  {name}\n".encode())
-    with atomic_file(root / "mobilevit_s_bs32.zip") as handle:
+    destination = root / f"{model_name}_bs32.zip"
+    with atomic_file(destination) as handle:
         with zipfile.ZipFile(handle, "w", zipfile.ZIP_STORED) as archive:
             for name in files + ["SHA256SUMS"]:
                 archive.write(out / name, name)
-    with zipfile.ZipFile(root / "mobilevit_s_bs32.zip") as archive:
+    with zipfile.ZipFile(destination) as archive:
         if archive.testzip() is not None:
             raise IOError("Invalid handoff ZIP")
     print(stats.round(3).to_string())
