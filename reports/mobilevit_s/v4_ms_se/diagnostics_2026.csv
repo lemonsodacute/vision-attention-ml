@@ -1,0 +1,13 @@
+seed,split,label,auc,ap,matrix_matches,example_id
+2026,test_neu_clean,crazing,1.0,1.0,True,neu_crazing_0001
+2026,test_neu_clean,inclusion,0.9995,0.9976176445459686,True,neu_inclusion_0003
+2026,test_neu_clean,patches,1.0,1.0,True,neu_patches_0000
+2026,test_neu_clean,pitted_surface,0.9998888888888889,0.9994489983011903,True,neu_pitted_surface_0000
+2026,test_neu_clean,rolled-in_scale,1.0,1.0,True,neu_rolled-in_scale_0001
+2026,test_neu_clean,scratches,0.9998888888888889,0.9994489983011903,True,neu_scratches_0002
+2026,test_blur_11px,crazing,0.5353888888888889,0.22373516950874006,True,neu_crazing_0001
+2026,test_blur_11px,inclusion,0.9131111111111111,0.49063984254883575,True,neu_inclusion_0003
+2026,test_blur_11px,patches,0.8725555555555555,0.7360017624700257,True,neu_patches_0000
+2026,test_blur_11px,pitted_surface,0.6645000000000001,0.28621487726290673,True,neu_pitted_surface_0000
+2026,test_blur_11px,rolled-in_scale,0.9106666666666667,0.5296430588485168,True,neu_rolled-in_scale_0001
+2026,test_blur_11px,scratches,0.9662222222222222,0.9364618284458484,True,neu_scratches_0002
